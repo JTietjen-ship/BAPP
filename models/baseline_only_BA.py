@@ -1,4 +1,3 @@
-# Baseline model (seq -> ESM2 -> NN -> predict DMS score)
 import pandas as pd
 import numpy as np
 import torch
@@ -7,18 +6,16 @@ from torch.utils.data import TensorDataset, DataLoader
 from scipy.stats import spearmanr
 import os
 from datetime import datetime
-
+from DMSpredictor import DMSPredictor
 
 ####################################
 ####### 0: Experiment Config #######
 ####################################
 
-RESULTS_CSV = "experiment_results.csv"
-HISTORY_CSV = "epoch_history.csv"
+RESULTS_CSV = "results/binding_affinity_only/experiment_results.csv"
+HISTORY_CSV = "results/binding_affinity_only/epoch_history.csv"
 
-# Experiment hyperparameters (logged to CSV)
-# options: random, position, amino_acid_type
-split_type = "position"
+split_type = "random"
 hidden_dims = [128, 64, 32]
 dropout_rate = 0.2
 lr = 1e-3
@@ -27,7 +24,6 @@ batch_size = 32
 epochs = 100
 seed = 42
 
-# Experiment identifiers
 run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
 arch_str = "-".join(map(str, hidden_dims))
 config_label = f"{split_type} | arch={arch_str} | lr={lr} | do={dropout_rate}"
@@ -37,11 +33,19 @@ config_label = f"{split_type} | arch={arch_str} | lr={lr} | do={dropout_rate}"
 ####### 1: Data Imports #######
 ###############################
 
-data_path = "data/p53_esm2_t6_8M_embeddings.csv"
+data_path = "data/PDApred_combined.csv"
 df = pd.read_csv(data_path)
-embed_cols = [col for col in df.columns if col.startswith("emb_")]
-X = df[embed_cols].to_numpy(dtype=np.float32)
-y_scores = df["DMS_score"].to_numpy(dtype=np.float32)
+
+X = df[["pred_BINDINGAFFINITY_kcal_mol"]]
+Y = df["DMS_score"]
+
+# Clean data for missing entries
+# valid = (
+#     X["pred_BINDINGAFFINITY_kcal_mol"].notna()
+#     & Y.notna()
+# )
+# X = X.loc[valid]
+# Y = Y.loc[valid]
 
 
 ##############################
@@ -60,78 +64,23 @@ if split_type == "random":
 
     train_idx, val_idx = indices[:split], indices[split:]
 
-    X_train, y_train = torch.tensor(X[train_idx]), torch.tensor(y_scores[train_idx]).unsqueeze(1)
-    X_val, y_val = torch.tensor(X[val_idx]), torch.tensor(y_scores[val_idx]).unsqueeze(1)
+    X_np = X.to_numpy(dtype=np.float32)
+    Y_np = Y.to_numpy(dtype=np.float32).reshape(-1, 1)
+
+    X_train = torch.tensor(X_np[train_idx])
+    y_train = torch.tensor(Y_np[train_idx])
+
+    X_val = torch.tensor(X_np[val_idx])
+    y_val = torch.tensor(Y_np[val_idx])
 
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=32, shuffle=True)
-
-elif split_type == "position":
-    # Position-based splits
-    df["position"] = df["mutant"].str.extract(r"^[A-Z](\d+)[A-Z]$").astype(int)
-    torch.manual_seed(42)
-
-    positions = df["position"].unique()
-    positions = torch.tensor(positions)
-    positions = positions[torch.randperm(len(positions))]
-
-    split = int(0.8 * len(positions))
-
-    train_positions = positions[:split].numpy()
-    val_positions = positions[split:].numpy()
-
-    # Create row-level masks
-    train_mask = df["position"].isin(train_positions)
-    val_mask = df["position"].isin(val_positions)
-
-    # Extract embeddings and scores
-    X_train = torch.tensor(
-        df.loc[train_mask, embed_cols].to_numpy(dtype=np.float32)
-    )
-    y_train = torch.tensor(
-        df.loc[train_mask, "DMS_score"].to_numpy(dtype=np.float32)
-    ).unsqueeze(1)
-
-    X_val = torch.tensor(
-        df.loc[val_mask, embed_cols].to_numpy(dtype=np.float32)
-    )
-    y_val = torch.tensor(
-        df.loc[val_mask, "DMS_score"].to_numpy(dtype=np.float32)
-    ).unsqueeze(1)
-
-    # DataLoader
-    train_loader = DataLoader(
-        TensorDataset(X_train, y_train),
-        batch_size=32,
-        shuffle=True
-    )
-
-elif split_type == "amino_acid_type":
-    raise ValueError("Not Yet Implemented")
+else:
+    raise ValueError(f"Error: {split_type} is not a supported split yet.")
 
 
 ##############################
 ####### 3: Define MLP #######
 ##############################
-
-class DMSPredictor(nn.Module):
-    def __init__(self, input_dim: int, hidden_dims: list[int], dropout: float = 0.2):
-        super().__init__()
-        layers = [nn.LayerNorm(input_dim)]
-
-        in_dim = input_dim
-        for h_dim in hidden_dims:
-            layers.extend([
-                nn.Linear(in_dim, h_dim),
-                nn.GELU(),
-                nn.Dropout(dropout)
-            ])
-            in_dim = h_dim
-            
-        layers.append(nn.Linear(in_dim, 1))
-        self.net = nn.Sequential(*layers)
-
-    def forward(self, x):
-        return self.net(x)
 
 regressor = DMSPredictor(
     input_dim=X.shape[1], 
@@ -200,6 +149,8 @@ for epoch in range(1, epochs + 1):
         })
 
         print(f"Epoch {epoch:02d}/{epochs} | Train MSE: {train_loss:.4f} | Val MSE: {val_mse:.4f} | Val Spearman: {rho:.4f}")
+
+        print()
 
 ################################
 ####### 5: Save Results ########
