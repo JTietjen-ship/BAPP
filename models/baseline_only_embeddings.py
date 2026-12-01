@@ -19,7 +19,7 @@ HISTORY_CSV = "results/embeddings_only/epoch_history.csv"
 
 # Experiment hyperparameters (logged to CSV)
 # options: random, position, amino_acid_type
-split_type = "random"
+split_type = "amino acid"
 hidden_dims = [128, 64, 32]
 dropout_rate = 0.2
 lr = 1e-3
@@ -107,9 +107,80 @@ elif split_type == "position":
     )
 
 # amino acid splits in the future
-else:
-    raise ValueError(f"Error: {split_type} is not a supported split yet.")
+elif split_type == "amino acid":
+    # extract amino acid substitutions
+    df[["wt_aa", "mut_aa"]] = df["mutant"].str.extract(
+        r"^([A-Z])\d+([A-Z])$"
+    )
 
+    AA_TYPES = {
+        "polar": set("STNQCY"),
+        "nonpolar": set("AVLIMFWGP"),
+        "positive": set("KRH"),
+        "negative": set("DE")
+    }
+
+    def get_aa_type(aa):
+        for aa_type, amino_acids in AA_TYPES.items():
+            if aa in amino_acids:
+                return aa_type
+        return "unknown"
+
+    df["wt_type"] = df["wt_aa"].apply(get_aa_type)
+    df["mut_type"] = df["mut_aa"].apply(get_aa_type)
+
+    df["substitution_type"] = (
+        df["wt_type"] + "_to_" + df["mut_type"]
+    )
+
+    # Randomly select substitution categories for validation
+    torch.manual_seed(seed)
+
+    substitution_types = df["substitution_type"].unique().tolist()
+
+    permutation = torch.randperm(len(substitution_types))
+    substitution_types = [
+        substitution_types[i] for i in permutation.tolist()
+    ]
+
+    split = int(0.8 * len(substitution_types))
+
+    train_types = substitution_types[:split]
+    val_types = substitution_types[split:]
+
+    # Create masks
+    train_mask = df["substitution_type"].isin(train_types)
+    val_mask = df["substitution_type"].isin(val_types)
+
+    # Extract embeddings and scores
+    X_train = torch.tensor(
+        df.loc[train_mask, embed_cols].to_numpy(dtype=np.float32)
+    )
+
+    y_train = torch.tensor(
+        df.loc[train_mask, "DMS_score"].to_numpy(dtype=np.float32)
+    ).unsqueeze(1)
+
+    X_val = torch.tensor(
+        df.loc[val_mask, embed_cols].to_numpy(dtype=np.float32)
+    )
+
+    y_val = torch.tensor(
+        df.loc[val_mask, "DMS_score"].to_numpy(dtype=np.float32)
+    ).unsqueeze(1)
+
+    # DataLoader
+    train_loader = DataLoader(
+        TensorDataset(X_train, y_train),
+        batch_size=batch_size,
+        shuffle=True
+    )
+
+    
+print(f"Training samples: {len(X_train)}")
+print(f"Validation samples: {len(X_val)}")
+print(f"Training ratio: {len(X_train) / (len(X_train) + len(X_val)):.2%}")
+print()
 
 ##############################
 ####### 3: Define MLP #######

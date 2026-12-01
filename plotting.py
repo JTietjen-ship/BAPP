@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-HISTORY_CSV = "epoch_history.csv"
-OUTPUT_DIR = "graphs"
+HISTORY_CSV = "results/combined_inputs/epoch_history.csv"
+OUTPUT_DIR = "graphs/combined_inputs"
 
 
 def add_trendline(ax, x, y, color, degree: int = 2):
