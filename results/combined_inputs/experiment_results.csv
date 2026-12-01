@@ -1,0 +1,5 @@
+run_id,timestamp,dataset,split_type,depth,architecture,dropout,lr,weight_decay,epochs,best_epoch,best_val_spearman,best_val_mse,final_train_mse,final_val_spearman,final_val_mse
+20261127_132753,2026-11-27 13:28:13,PDApred_combined.csv,random,3,128-64-32,0.2,0.001,0.01,100,100,0.017,0.938,0.9909,0.017,0.938
+20261127_133520,2026-11-27 13:35:47,p53_esm2_t6_8M_embeddings.csv,random,4,128-64-32-16,0.2,0.001,0.01,100,100,0.573,0.6042,0.6111,0.573,0.6042
+20261127_133630,2026-11-27 13:36:56,p53_esm2_t6_8M_embeddings.csv,position,4,128-64-32-16,0.2,0.001,0.01,100,80,0.5123,0.7744,0.6381,0.5086,0.7712
+20261127_133704,2026-11-27 13:37:29,p53_esm2_t6_8M_embeddings.csv,random,4,128-64-32-16,0.2,0.001,0.01,100,100,0.573,0.6042,0.6111,0.573,0.6042

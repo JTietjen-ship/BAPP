@@ -15,7 +15,7 @@ from DMSpredictor import DMSPredictor
 RESULTS_CSV = "results/binding_affinity_only/experiment_results.csv"
 HISTORY_CSV = "results/binding_affinity_only/epoch_history.csv"
 
-split_type = "random"
+split_type = "position"
 hidden_dims = [128, 64, 32]
 dropout_rate = 0.2
 lr = 1e-3
@@ -74,6 +74,47 @@ if split_type == "random":
     y_val = torch.tensor(Y_np[val_idx])
 
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=32, shuffle=True)
+
+elif split_type == "position":
+    # Position-based splits
+    df["position"] = df["mutant"].str.extract(r"^[A-Z](\d+)[A-Z]$").astype(int)
+    torch.manual_seed(42)
+
+    positions = df["position"].unique()
+    positions = torch.tensor(positions)
+    positions = positions[torch.randperm(len(positions))]
+
+    split = int(0.8 * len(positions))
+
+    train_positions = positions[:split].numpy()
+    val_positions = positions[split:].numpy()
+
+    # Create row-level masks
+    train_mask = df["position"].isin(train_positions)
+    val_mask = df["position"].isin(val_positions)
+
+    X_train = torch.tensor(
+        df.loc[train_mask, "pred_BINDINGAFFINITY_kcal_mol"].to_numpy(dtype=np.float32)
+    ).unsqueeze(1)
+    y_train = torch.tensor(
+        df.loc[train_mask, "DMS_score"].to_numpy(dtype=np.float32)
+    ).unsqueeze(1)
+
+    X_val = torch.tensor(
+        df.loc[val_mask, "pred_BINDINGAFFINITY_kcal_mol"].to_numpy(dtype=np.float32)
+    ).unsqueeze(1)
+    y_val = torch.tensor(
+        df.loc[val_mask, "DMS_score"].to_numpy(dtype=np.float32)
+    ).unsqueeze(1)
+
+    # DataLoader
+    train_loader = DataLoader(
+        TensorDataset(X_train, y_train),
+        batch_size=32,
+        shuffle=True
+    )
+
+# amino acid splits in the future
 else:
     raise ValueError(f"Error: {split_type} is not a supported split yet.")
 

@@ -19,7 +19,7 @@ HISTORY_CSV = "results/embeddings_only/epoch_history.csv"
 
 # Experiment hyperparameters (logged to CSV)
 # options: random, position, amino_acid_type
-split_type = "position"
+split_type = "random"
 hidden_dims = [128, 64, 32]
 dropout_rate = 0.2
 lr = 1e-3
