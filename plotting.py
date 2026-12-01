@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-HISTORY_CSV = "results/combined_inputs/epoch_history.csv"
-OUTPUT_DIR = "graphs/combined_inputs"
+HISTORY_CSV = "results/binding_affinity_only/epoch_history.csv"
+OUTPUT_DIR = "graphs/binding_affinity_only"
 
 
 def add_trendline(ax, x, y, color, degree: int = 2):
@@ -79,7 +79,7 @@ def plot_training_curves(
         add_trendline(ax, x, y, color=raw_line.get_color(), degree=trend_degree)
 
     ax.set_title(
-        f"Validation MSE per Epoch Across Hyperparameters{title_suffix}",
+        f"Validation MSE per Epoch Across Hyperparameters{title_suffix} | BA Only",
         fontsize=13,
         fontweight="bold",
         pad=12,
@@ -116,7 +116,7 @@ def plot_training_curves(
         add_trendline(ax, x, y, color=raw_line.get_color(), degree=trend_degree)
 
     ax.set_title(
-        f"Validation Spearman Correlation (ρ) per Epoch{title_suffix}",
+        f"Validation Spearman Correlation (ρ) per Epoch{title_suffix} | Embeddings only",
         fontsize=13,
         fontweight="bold",
         pad=12,
@@ -138,7 +138,8 @@ if __name__ == "__main__":
     # Set trend_degree=1 for a straight line, or 2/3 for a curved learning trendline
     plot_training_curves(trend_degree=2)
 
-    df_all = pd.read_csv(HISTORY_CSV)
-    if df_all["split_type"].nunique() > 1:
-        for split in df_all["split_type"].unique():
-            plot_training_curves(filter_split=split, trend_degree=2)
+    # Uncomment below for a graph per split type (instead of combined)
+    # df_all = pd.read_csv(HISTORY_CSV)
+    # if df_all["split_type"].nunique() > 1:
+    #     for split in df_all["split_type"].unique():
+    #         plot_training_curves(filter_split=split, trend_degree=2)

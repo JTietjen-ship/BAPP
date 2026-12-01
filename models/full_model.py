@@ -16,13 +16,16 @@ from DMSpredictor import DMSPredictor
 RESULTS_CSV = "results/combined_inputs/experiment_results.csv"
 HISTORY_CSV = "results/combined_inputs/epoch_history.csv"
 
-split_type = "amino acid"
-hidden_dims = [128, 64, 32]
+architectures = [[256, 128, 64, 32], [128, 64, 32, 16], [64, 32, 16]]
+split_options = ["amino acid change", "random", "position"]
+
+split_type = split_options[2]
+hidden_dims = architectures[2]
 dropout_rate = 0.2
 lr = 1e-3
 weight_decay = 1e-2
 batch_size = 32
-epochs = 100
+epochs = 150
 seed = 42
 
 run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -118,7 +121,7 @@ elif split_type == "position":
 
 # amino acid splits in the future
 # amino acid splits in the future
-elif split_type == "amino acid":
+elif split_type == "amino acid change":
     # extract amino acid substitutions
     df[["wt_aa", "mut_aa"]] = df["mutant"].str.extract(
         r"^([A-Z])\d+([A-Z])$"
@@ -149,15 +152,40 @@ elif split_type == "amino acid":
 
     substitution_types = df["substitution_type"].unique().tolist()
 
+    print(substitution_types)
+
     permutation = torch.randperm(len(substitution_types))
     substitution_types = [
         substitution_types[i] for i in permutation.tolist()
     ]
 
-    split = int(0.8 * len(substitution_types))
+    # split = int(0.8 * len(substitution_types))
+    # train_types = substitution_types[:split]
+    # val_types = substitution_types[split:]
 
-    train_types = substitution_types[:split]
-    val_types = substitution_types[split:]
+    # Split groups greedily to still check generalizability while maintianing 80/20 split
+    # achieves 79.91% training ratio on this dataset
+    type_counts = df["substitution_type"].value_counts().to_dict()
+
+    target_train = int(0.8 * len(df))
+
+    train_types = []
+    val_types = []
+
+    train_count = 0
+    val_count = 0
+
+    for sub_type in substitution_types:
+        count = type_counts[sub_type]
+
+        if abs((train_count + count) - target_train) < abs(train_count - target_train):
+            train_types.append(sub_type)
+            train_count += count
+        else:
+            val_types.append(sub_type)
+            val_count += count
+
+
 
     # Create masks
     train_mask = df["substitution_type"].isin(train_types)
