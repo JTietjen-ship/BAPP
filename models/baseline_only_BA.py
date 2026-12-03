@@ -7,6 +7,8 @@ from scipy.stats import spearmanr
 import os
 from datetime import datetime
 from DMSpredictor import DMSPredictor
+import matplotlib.pyplot as plt
+from sklearn.metrics import mean_squared_error
 
 ####################################
 ####### 0: Experiment Config #######
@@ -15,11 +17,11 @@ from DMSpredictor import DMSPredictor
 RESULTS_CSV = "results/binding_affinity_only/experiment_results.csv"
 HISTORY_CSV = "results/binding_affinity_only/epoch_history.csv"
 
-architectures = [[256, 128, 64, 32], [128, 64, 32, 16], [64, 32, 16]]
+architectures = [[256, 128, 64, 32], [128, 64, 32, 16], [64, 32, 16], [32, 16]]
 split_options = ["amino acid change", "random", "position"]
 
-split_type = split_options[2]
-hidden_dims = architectures[2]
+split_type = split_options[1]
+hidden_dims = architectures[3]
 dropout_rate = 0.2
 lr = 1e-3
 weight_decay = 1e-2
@@ -43,6 +45,8 @@ X = df[["pred_BINDINGAFFINITY_kcal_mol"]]
 Y = df["DMS_score"]
 
 
+
+
 ##############################
 ####### 2: Data Splits #######
 ##############################
@@ -51,13 +55,36 @@ Y = df["DMS_score"]
 device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 print(f"Running on device: {device}")
 
+df[["wt_aa", "mut_aa"]] = df["mutant"].str.extract(
+    r"^([A-Z])\d+([A-Z])$"
+)
+
+AA_TYPES = {
+    "polar": set("STNQCY"),
+    "nonpolar": set("AVLIMFWGP"),
+    "positive": set("KRH"),
+    "negative": set("DE")
+}
+
+def get_aa_type(aa):
+    for aa_type, amino_acids in AA_TYPES.items():
+        if aa in amino_acids:
+            return aa_type
+    return "unknown"
+
+df["wt_type"] = df["wt_aa"].apply(get_aa_type)
+df["mut_type"] = df["mut_aa"].apply(get_aa_type)
+df["substitution_type"] = (
+    df["wt_type"] + "_to_" + df["mut_type"]
+)
+
 if split_type == "random":
     # Random Splits
     torch.manual_seed(42)
     indices = torch.randperm(len(X))
     split = int(0.8 * len(X))  # 80% train, 20% validation
 
-    train_idx, val_idx = indices[:split], indices[split:]
+    train_idx, val_mask = indices[:split], indices[split:]
 
     X_np = X.to_numpy(dtype=np.float32)
     Y_np = Y.to_numpy(dtype=np.float32).reshape(-1, 1)
@@ -65,8 +92,8 @@ if split_type == "random":
     X_train = torch.tensor(X_np[train_idx])
     y_train = torch.tensor(Y_np[train_idx])
 
-    X_val = torch.tensor(X_np[val_idx])
-    y_val = torch.tensor(Y_np[val_idx])
+    X_val = torch.tensor(X_np[val_mask])
+    y_val = torch.tensor(Y_np[val_mask])
 
     train_loader = DataLoader(TensorDataset(X_train, y_train), batch_size=32, shuffle=True)
 
@@ -140,15 +167,10 @@ elif split_type == "amino acid change":
     torch.manual_seed(seed)
 
     substitution_types = df["substitution_type"].unique().tolist()
-
     permutation = torch.randperm(len(substitution_types))
     substitution_types = [
         substitution_types[i] for i in permutation.tolist()
     ]
-
-    # split = int(0.8 * len(substitution_types))
-    # train_types = substitution_types[:split]
-    # val_types = substitution_types[split:]
 
     # Split groups greedily to still check generalizability while maintianing 80/20 split
     # achieves 79.91% training ratio on this dataset
@@ -303,10 +325,59 @@ run_record = pd.DataFrame([{
     "final_val_spearman": round(rho, 4),
     "final_val_mse": round(val_mse, 4),
 }])
-run_record.to_csv(RESULTS_CSV, mode="a", header=not os.path.exists(RESULTS_CSV), index=False)
 
 # 2. Save per-epoch learning curves
 history_df = pd.DataFrame(epoch_records)
 history_df.to_csv(HISTORY_CSV, mode="a", header=not os.path.exists(HISTORY_CSV), index=False)
 
 print(f"\nSaved summary to {RESULTS_CSV} and epoch history to {HISTORY_CSV}")
+
+###################################
+####### 6: Rank AA Changes ########
+###################################
+
+# Rank AA change types by how well BA predicts them
+group_col = "substitution_type"
+
+results = df.loc[val_mask, [group_col]].copy()
+results["actual"] = val_targets.flatten()
+results["predicted"] = val_preds.flatten()
+
+group_results = []
+
+for group, group_df in results.groupby(group_col):
+    if len(group_df) > 1:
+        rho, p_value = spearmanr(group_df["actual"], group_df["predicted"])
+    else:
+        rho, p_value = np.nan, np.nan
+
+    mse = mean_squared_error(group_df["actual"], group_df["predicted"])
+
+    group_results.append({
+        "group": group,
+        "n": len(group_df),
+        "spearman": rho,
+        "mse": mse,
+        "p_value": p_value,
+    })
+
+group_results = pd.DataFrame(group_results).sort_values("spearman", ascending=False)
+print(group_results.to_string(index=False))
+
+# Visualize
+group_results.plot(
+    x="group",
+    y="spearman",
+    kind="bar",
+    legend=False
+)
+
+plt.ylabel("Spearman Correlation")
+plt.xlabel("Replacement Amino Acid Class")
+plt.title("BA-Only Predictive Performance by Amino Acid Class")
+plt.axhline(0, linestyle="--", color="black")
+plt.tight_layout()
+plot_path = f"results/binding_affinity_only/aa_ranking_.png"
+plt.savefig(plot_path, dpi=300, bbox_inches="tight")
+print(f"Saved plot to {plot_path}")
+plt.show()
