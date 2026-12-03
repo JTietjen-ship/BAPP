@@ -1,0 +1,7 @@
+input_type,split_type,run_id,architecture,depth,dropout,lr,weight_decay,best_epoch,best_val_mse,best_val_spearman
+BA + embeddings,amino acid change,20261201_132045,256-128-64-32,4,0.2,0.001,0.01,150,0.69,0.567
+BA + embeddings,position,20261201_132555,256-128-64-32,4,0.2,0.001,0.01,120,0.7322,0.5566
+BA + embeddings,random,20261201_132355,256-128-64-32,4,0.2,0.001,0.01,140,0.5896,0.5856
+Embeddings only,amino acid change,20261201_130611,256-128-64-32,4,0.2,0.001,0.01,130,0.5781,0.5662
+Embeddings only,position,20261201_131156,256-128-64-32,4,0.2,0.001,0.01,145,0.6829,0.5851
+Embeddings only,random,20261201_130911,256-128-64-32,4,0.2,0.001,0.01,135,0.5969,0.6147

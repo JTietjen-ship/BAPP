@@ -1,0 +1,4 @@
+run_id,timestamp,dataset,split_type,depth,architecture,dropout,lr,weight_decay,epochs,best_epoch,best_val_spearman,best_val_mse,final_train_mse,final_val_spearman,final_val_mse,input_type
+20261201_132355,2026-12-01 13:24:33,p53_esm2_t6_8M_embeddings.csv,random,4,256-128-64-32,0.2,0.001,0.01,150,140,0.5856,0.5896,0.5774,0.5516,0.6136,BA + embeddings
+20261201_130611,2026-12-01 13:06:48,p53_esm2_t6_8M_embeddings.csv,amino acid change,4,256-128-64-32,0.2,0.001,0.01,150,130,0.5662,0.5781,0.5386,0.5572,0.5983,Embeddings only
+20261201_131555,2026-12-01 13:16:28,PDApred_combined.csv,random,4,128-64-32-16,0.2,0.001,0.01,150,15,0.0289,0.9371,0.9909,0.0157,0.9382,BA only
